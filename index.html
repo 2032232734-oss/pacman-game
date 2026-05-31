@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>像素吃豆人 PAC-MAN</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: 'Press Start 2P', monospace;
+  }
+
+  /* 扫描线 */
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none; z-index: 999;
+  }
+
+  #game-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    max-width: 420px;
+    width: 100%;
+  }
+
+  #top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding: 8px 12px;
+    color: #fff;
+    font-size: 8px;
+    letter-spacing: 1px;
+    background: #111;
+    border: 2px solid #333;
+  }
+  #top-bar .label { color: #888; font-size: 6px; }
+  #score-val { color: #FFD700; }
+  #size-val  { color: #FF6B6B; }
+  #level-val { color: #00FF88; }
+
+  #canvas-box {
+    position: relative;
+    border: 4px solid #2121DE;
+    box-shadow: 0 0 15px rgba(33,33,222,0.6), 0 0 40px rgba(33,33,222,0.2), inset 0 0 30px rgba(33,33,222,0.08);
+    line-height: 0;
+  }
+
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    width: 100%;
+    height: auto;
+    max-width: 380px;
+  }
+
+  #overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.8);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  #overlay.show { display: flex; }
+  #overlay .title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    color: #FF0000;
+    text-shadow: 0 0 10px #FF0000;
+    text-align: center;
+  }
+  #overlay .sub {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: #FFD700;
+    text-align: center;
+    line-height: 1.6;
+  }
+  #restart-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 12px 24px;
+    background: #FFD700;
+    color: #000;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(255,215,0,0.5);
+  }
+  #restart-btn:active { transform: scale(0.93); }
+
+  /* 轮盘 */
+  #wheel-area {
+    position: relative;
+    width: 140px;
+    height: 140px;
+    margin-top: 4px;
+  }
+  #wheel-base {
+    width: 140px; height: 140px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #1a1a2e 0%, #0d0d1a 100%);
+    border: 4px solid #333;
+    box-shadow: 0 0 20px rgba(100,100,255,0.3), inset 0 0 20px rgba(0,0,0,0.5);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cross-line {
+    position: absolute;
+    background: rgba(255,255,255,0.06);
+  }
+  .cross-h { width: 80%; height: 2px; top: 50%; transform: translateY(-50%); }
+  .cross-v { height: 80%; width: 2px; left: 50%; transform: translateX(-50%); }
+
+  .arrow {
+    position: absolute;
+    width: 0; height: 0;
+    pointer-events: none;
+    opacity: 0.25;
+  }
+  .arrow.up    { border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 12px solid #fff; top: 10px; left: 50%; transform: translateX(-50%); }
+  .arrow.down  { border-left: 8px solid transparent; border-right: 8px solid transparent; border-top: 12px solid #fff; bottom: 10px; left: 50%; transform: translateX(-50%); }
+  .arrow.left  { border-top: 8px solid transparent; border-bottom: 8px solid transparent; border-right: 12px solid #fff; left: 10px; top: 50%; transform: translateY(-50%); }
+  .arrow.right { border-top: 8px solid transparent; border-bottom: 8px solid transparent; border-left: 12px solid #fff; right: 10px; top: 50%; transform: translateY(-50%); }
+
+  #wheel-thumb {
+    width: 50px; height: 50px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #FFE566, #FFD700 50%, #CC9900 100%);
+    border: 3px solid #B8860B;
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 12px rgba(255,215,0,0.5);
+    pointer-events: none;
+  }
+
+  #kb-hint {
+    color: #444;
+    font-size: 7px;
+    font-family: 'Press Start 2P', monospace;
+    text-align: center;
+    margin-top: 2px;
+  }
+
+  @media (max-width: 400px) {
+    #top-bar { font-size: 7px; }
+    #top-bar .label { font-size: 5px; }
+    #wheel-area { width: 120px; height: 120px; }
+    #wheel-base { width: 120px; height: 120px; }
+    #wheel-thumb { width: 42px; height: 42px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <div id="top-bar">
+    <div><span class="label">得分</span><br><span id="score-val">0</span></div>
+    <div><span class="label">体型</span><br><span id="size-val">1.0x</span></div>
+    <div><span class="label">关卡</span><br><span id="level-val">1</span></div>
+  </div>
+
+  <div id="canvas-box">
+    <canvas id="game"></canvas>
+    <div id="overlay">
+      <div class="title">游戏结束</div>
+      <div class="sub" id="final-score"></div>
+      <button id="restart-btn">再来一局</button>
+    </div>
+  </div>
+
+  <div id="wheel-area">
+    <div id="wheel-base">
+      <div class="cross-line cross-h"></div>
+      <div class="cross-line cross-v"></div>
+      <div class="arrow up"></div>
+      <div class="arrow down"></div>
+      <div class="arrow left"></div>
+      <div class="arrow right"></div>
+      <div id="wheel-thumb"></div>
+    </div>
+  </div>
+
+  <div id="kb-hint">键盘 ↑↓←→ 也可控制</div>
+</div>
+
+<script>
+// ============================================================
+//  像素吃豆人 — 完整游戏
+// ============================================================
+
+const canvas    = document.getElementById('game');
+const ctx       = canvas.getContext('2d');
+const scoreEl   = document.getElementById('score-val');
+const sizeEl    = document.getElementById('size-val');
+const levelEl   = document.getElementById('level-val');
+const overlay   = document.getElementById('overlay');
+const finalSc   = document.getElementById('final-score');
+const restartBtn= document.getElementById('restart-btn');
+const thumb     = document.getElementById('wheel-thumb');
+const wheelBase = document.getElementById('wheel-base');
+
+// ---------- 常量 ----------
+const COLS = 17, ROWS = 17, TILE = 20;
+const IW = COLS * TILE; // 340
+const IH = ROWS * TILE;
+
+// 迷宫: 1=墙 0=豆子 2=空
+const MAZE_DATA = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,1,0,1,1,0,1,1,0,1,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,1,0,1,0,1,0,1,0,1,1,1,0,1],
+  [1,0,0,0,0,0,1,0,1,0,1,0,0,0,0,0,1],
+  [1,1,1,0,1,0,0,0,0,0,0,0,1,0,1,1,1],
+  [1,1,1,0,1,0,1,1,2,1,1,0,1,0,1,1,1],
+  [1,0,0,0,0,0,1,2,2,2,1,0,0,0,0,0,1],
+  [1,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,1],
+  [1,1,1,0,1,0,0,0,0,0,0,0,1,0,1,1,1],
+  [1,0,0,0,0,0,1,0,1,0,1,0,0,0,0,0,1],
+  [1,0,1,1,1,0,1,0,1,0,1,0,1,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,1,0,1,1,0,1,1,0,1,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+
+const POWER_SPOTS = [[1,1],[1,15],[15,1],[15,15]];
+
+// ---------- 状态 ----------
+let maze, score, dotsEaten, totalDots, level, gameOver, gameStarted;
+let powerMode, powerTimer;
+const POWER_TIME = 8;
+
+let pacman = {
+  x:0, y:0, gridX:0, gridY:0,
+  radius:7, baseRadius:7, maxRadius:16,
+  dirX:0, dirY:0, nextDirX:0, nextDirY:0,
+  speed:75, mouthAngle:0, mouthTimer:0, moving:false
+};
+
+let ghosts = [];
+const G_COLORS = ['#FF0000','#FFB8FF','#00FFFF','#FFB852'];
+const G_NAMES  = ['Blinky','Pinky','Inky','Clyde'];
+const G_CORNERS = [{x:15,y:1},{x:1,y:1},{x:15,y:15},{x:1,y:15}];
+
+let particles = [];
+
+// ---------- 粒子 ----------
+function spawnParticles(x, y, color, n) {
+  for (let i=0;i<n;i++) {
+    const a = Math.random()*Math.PI*2;
+    const s = 30+Math.random()*80;
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:0.3+Math.random()*0.4,maxLife:0.3+Math.random()*0.4,color,size:1+Math.random()*2});
+  }
+}
+
+// ---------- 幽灵 ----------
+function makeGhost(i) {
+  // 四个幽灵出生在迷宫各处的开阔走廊，确保能立刻行动
+  const spawns=[
+    {sx:8, sy:6},   // Blinky - 鬼屋上方走廊
+    {sx:1, sy:13},  // Pinky  - 左侧横向走廊
+    {sx:15, sy:13}, // Inky   - 右侧横向走廊
+    {sx:8, sy:1},   // Clyde  - 顶部走廊
+  ];
+  const s=spawns[i];
+  return {
+    x:s.sx*TILE+TILE/2, y:s.sy*TILE+TILE/2,
+    gridX:s.sx, gridY:s.sy,
+    dirX:(Math.random()>.5?1:-1), dirY:0,
+    speed:60+i*8, color:G_COLORS[i], name:G_NAMES[i],
+    corner:G_CORNERS[i],
+    frightened:false, eaten:false,
+    inHouse:false, houseTimer:0,
+    lastGX:-1, lastGY:-1  // 防止同格重复决策导致振荡
+  };
+}
+
+function resetGhosts() {
+  ghosts=[];
+  for(let i=0;i<4;i++) ghosts.push(makeGhost(i));
+}
+
+// ---------- 迷宫 ----------
+function initMaze() {
+  maze = MAZE_DATA.map(r=>[...r]);
+  for(const [r,c] of POWER_SPOTS) if(maze[r][c]===0) maze[r][c]=3; // 3=大力丸
+  totalDots=0;
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) if(maze[r][c]===0||maze[r][c]===3) totalDots++;
+}
+
+// ---------- 重置 ----------
+function resetGame() {
+  initMaze();
+  score=0; dotsEaten=0; level=1; gameOver=false; gameStarted=false;
+  powerMode=false; powerTimer=0; particles=[];
+  pacman.x=8*TILE+TILE/2; pacman.y=13*TILE+TILE/2;  // 13行是开阔走廊, 12行是墙!
+  pacman.gridX=8; pacman.gridY=13;
+  pacman.radius=pacman.baseRadius;
+  pacman.dirX=0; pacman.dirY=0; pacman.nextDirX=0; pacman.nextDirY=0;
+  pacman.mouthAngle=0; pacman.moving=false;
+  resetGhosts();
+  updateUI();
+  overlay.classList.remove('show');
+}
+
+function nextLevel() {
+  level++;
+  initMaze();
+  powerMode=false; powerTimer=0;
+  pacman.x=8*TILE+TILE/2; pacman.y=13*TILE+TILE/2;
+  pacman.gridX=8; pacman.gridY=12;
+  pacman.dirX=0; pacman.dirY=0; pacman.nextDirX=0; pacman.nextDirY=0;
+  resetGhosts();
+  ghosts.forEach(g=>g.speed+=5);
+  pacman.speed+=3;
+  updateUI();
+}
+
+function updateUI() {
+  scoreEl.textContent=score;
+  sizeEl.textContent=(pacman.radius/pacman.baseRadius).toFixed(1)+'x';
+  levelEl.textContent=level;
+}
+
+// ---------- 碰撞 ----------
+function canMoveAt(x,y,dx,dy,r) {
+  const rad = r||pacman.radius;
+  const nx=x+dx, ny=y+dy;
+  const pts=[
+    {x:nx+dx*0.5,y:ny-rad*0.6},
+    {x:nx+dx*0.5,y:ny+rad*0.6},
+    {x:nx,y:ny},
+  ];
+  if(dx!==0){pts.push({x:nx,y:ny+rad*0.5},{x:nx,y:ny-rad*0.5});}
+  if(dy!==0){pts.push({x:nx+rad*0.5,y:ny},{x:nx-rad*0.5,y:ny});}
+  for(const p of pts){
+    const gx=Math.floor(p.x/TILE), gy=Math.floor(p.y/TILE);
+    if(gx<0||gx>=COLS||gy<0||gy>=ROWS) return false;
+    if(maze[gy][gx]===1) return false;
+  }
+  return true;
+}
+
+function nearCenter(px,py) {
+  const cx=Math.floor(px/TILE)*TILE+TILE/2;
+  const cy=Math.floor(py/TILE)*TILE+TILE/2;
+  return Math.sqrt((px-cx)**2+(py-cy)**2)<3;
+}
+
+// ---------- 吃豆 ----------
+function eatDots() {
+  const gx=Math.floor(pacman.x/TILE), gy=Math.floor(pacman.y/TILE);
+  if(gx<0||gx>=COLS||gy<0||gy>=ROWS) return;
+  const cell=maze[gy][gx];
+  if(cell===0){
+    maze[gy][gx]=2; score+=10; dotsEaten++;
+    spawnParticles(gx*TILE+TILE/2,gy*TILE+TILE/2,'#FFD700',4);
+    growPacman();
+  }else if(cell===3){
+    maze[gy][gx]=2; score+=50; dotsEaten++;
+    spawnParticles(gx*TILE+TILE/2,gy*TILE+TILE/2,'#FFF',12);
+    activatePower();
+    growPacman();
+  }
+  let rem=0;
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) if(maze[r][c]===0||maze[r][c]===3) rem++;
+  if(rem===0) nextLevel();
+  updateUI();
+}
+
+function growPacman() {
+  if(dotsEaten%8===0&&pacman.radius<pacman.maxRadius){
+    pacman.radius=Math.min(pacman.maxRadius,pacman.baseRadius+Math.floor(dotsEaten/8)*1.2);
+    spawnParticles(pacman.x,pacman.y,'#FF6B6B',10);
+  }
+}
+
+// ---------- 大力丸 ----------
+function activatePower() {
+  powerMode=true; powerTimer=POWER_TIME;
+  ghosts.forEach(g=>{if(!g.eaten){g.frightened=true;g.dirX*=-1;g.dirY*=-1;}});
+}
+
+function deactivatePower() {
+  powerMode=false; powerTimer=0;
+  ghosts.forEach(g=>{g.frightened=false;});
+}
+
+// ---------- 幽灵AI ----------
+function canGoGhost(x,y,dx,dy) {
+  const nx=x+dx*TILE, ny=y+dy*TILE;
+  const gx=Math.floor(nx/TILE), gy=Math.floor(ny/TILE);
+  if(gx<0||gx>=COLS||gy<0||gy>=ROWS) return false;
+  return maze[gy][gx]!==1;
+}
+
+function updateGhostAI(g, dt) {
+  if(g.inHouse){
+    g.houseTimer-=dt;
+    if(g.houseTimer<=0){
+      g.inHouse=false;
+      g.x=8*TILE+TILE/2; g.y=7*TILE+TILE/2;
+      g.dirX=(Math.random()>.5?1:-1); g.dirY=0;
+    }
+    return;
+  }
+  if(g.eaten){
+    const hx=8*TILE+TILE/2, hy=7*TILE+TILE/2;
+    const ddx=hx-g.x, ddy=hy-g.y;
+    if(Math.abs(ddx)<4&&Math.abs(ddy)<4){
+      g.eaten=false; g.frightened=false; g.inHouse=true; g.houseTimer=2;
+      g.x=hx; g.y=hy;
+    }
+    const dist=Math.sqrt(ddx*ddx+ddy*ddy);
+    if(dist>0){ tryMoveG(g,ddx/dist,ddy/dist); }
+    return;
+  }
+
+  let tx, ty;
+  if(g.frightened){
+    tx=Math.random()*(COLS-2)*TILE+TILE;
+    ty=Math.random()*(ROWS-2)*TILE+TILE;
+  }else{
+    tx=pacman.x; ty=pacman.y;
+    if(g.name==='Pinky'){
+      tx=pacman.x+pacman.dirX*4*TILE;
+      ty=pacman.y+pacman.dirY*4*TILE;
+    }else if(g.name==='Inky'){
+      const b=ghosts[0];
+      if(b&&!b.eaten&&!b.inHouse){
+        const rx=pacman.x+pacman.dirX*2*TILE, ry=pacman.y+pacman.dirY*2*TILE;
+        tx=rx+(rx-b.x); ty=ry+(ry-b.y);
+      }
+    }else if(g.name==='Clyde'){
+      const d=Math.sqrt((g.x-pacman.x)**2+(g.y-pacman.y)**2);
+      if(d<8*TILE){ tx=g.corner.x*TILE+TILE/2; ty=g.corner.y*TILE+TILE/2; }
+    }
+  }
+
+  // 每格只决策一次，防止被吸回中心无限振荡
+  const curGX=Math.floor(g.x/TILE), curGY=Math.floor(g.y/TILE);
+  if((curGX!==g.lastGX||curGY!==g.lastGY)&&Math.sqrt((g.x-(curGX*TILE+TILE/2))**2+(g.y-(curGY*TILE+TILE/2))**2)<7){
+    g.x=curGX*TILE+TILE/2; g.y=curGY*TILE+TILE/2;
+    g.lastGX=curGX; g.lastGY=curGY;
+    const dirs=[{dx:0,dy:-1},{dx:0,dy:1},{dx:-1,dy:0},{dx:1,dy:0}];
+    const rev={dx:-g.dirX,dy:-g.dirY};
+    let valid=dirs.filter(d=>!(d.dx===rev.dx&&d.dy===rev.dy)&&canGoGhost(g.x,g.y,d.dx,d.dy));
+    if(valid.length===0) valid=dirs.filter(d=>canGoGhost(g.x,g.y,d.dx,d.dy));
+    if(valid.length>0){
+      if(g.frightened){
+        const pick=valid[Math.floor(Math.random()*valid.length)];
+        g.dirX=pick.dx; g.dirY=pick.dy;
+      }else{
+        let best=valid[0], bestD=Infinity;
+        for(const d of valid){
+          const nd=(g.x+d.dx*TILE-tx)**2+(g.y+d.dy*TILE-ty)**2;
+          if(nd<bestD){bestD=nd;best=d;}
+        }
+        if(Math.random()<0.08&&valid.length>1){
+          const others=valid.filter(d=>d!==best);
+          best=others[Math.floor(Math.random()*others.length)];
+        }
+        g.dirX=best.dx; g.dirY=best.dy;
+      }
+    }else{g.dirX=0;g.dirY=0;}
+  }
+}
+
+function tryMoveG(g, tdx, tdy) {
+  const dirs=[{dx:0,dy:-1},{dx:0,dy:1},{dx:-1,dy:0},{dx:1,dy:0}];
+  let best=null, bestD=-Infinity;
+  for(const d of dirs){
+    const dot=d.dx*tdx+d.dy*tdy;
+    if(dot>bestD&&canGoGhost(g.x,g.y,d.dx,d.dy)){bestD=dot;best=d;}
+  }
+  if(best){g.dirX=best.dx;g.dirY=best.dy;}
+}
+
+// ---------- 碰撞检测 ----------
+function checkCollision() {
+  for(const g of ghosts){
+    if(g.inHouse) continue;
+    const d=Math.sqrt((pacman.x-g.x)**2+(pacman.y-g.y)**2);
+    if(d<pacman.radius+7){
+      if(g.frightened&&!g.eaten){
+        g.eaten=true; g.frightened=false; score+=200;
+        spawnParticles(g.x,g.y,'#FFF',20); updateUI();
+      }else if(!g.eaten){
+        endGame(); return;
+      }
+    }
+  }
+}
+
+function endGame() {
+  gameOver=true;
+  finalSc.textContent='最终得分: '+score;
+  overlay.classList.add('show');
+}
+
+// ---------- 更新 ----------
+let lastTime=0;
+
+function update(dt) {
+  if(gameOver) return;
+  dt=Math.min(dt,0.1);
+
+  if(powerMode){
+    powerTimer-=dt;
+    if(powerTimer<=0) deactivatePower();
+  }
+
+  // 吃豆人转向 — 撞墙后也能自由转向
+  if(pacman.nextDirX||pacman.nextDirY){
+    const tgx=Math.floor(pacman.x/TILE)+pacman.nextDirX;
+    const tgy=Math.floor(pacman.y/TILE)+pacman.nextDirY;
+    if(tgx>=0&&tgx<COLS&&tgy>=0&&tgy<ROWS&&maze[tgy][tgx]!==1){
+      const cx=Math.floor(pacman.x/TILE)*TILE+TILE/2;
+      const cy=Math.floor(pacman.y/TILE)*TILE+TILE/2;
+      const nxD=pacman.nextDirX, nyD=pacman.nextDirY;
+      let ok=false;
+      if(pacman.dirX===0&&pacman.dirY===0){
+        // 静止/撞墙后：对齐垂直轴即可转向，容忍度大
+        if(nxD!==0&&Math.abs(pacman.y-cy)<9){pacman.y=cy;ok=true;}
+        else if(nyD!==0&&Math.abs(pacman.x-cx)<9){pacman.x=cx;ok=true;}
+      }else if(nxD===-pacman.dirX&&nyD===-pacman.dirY){
+        ok=true; // 反向立刻允许
+      }else if(nxD!==0&&pacman.dirY!==0){
+        if(Math.abs(pacman.y-cy)<7){pacman.y=cy;ok=true;}
+      }else if(nyD!==0&&pacman.dirX!==0){
+        if(Math.abs(pacman.x-cx)<7){pacman.x=cx;ok=true;}
+      }else if(nearCenter(pacman.x,pacman.y)){
+        pacman.x=cx;pacman.y=cy;ok=true;
+      }
+      if(ok){pacman.dirX=nxD;pacman.dirY=nyD;}
+    }
+  }
+
+  // 吃豆人移动
+  if(pacman.dirX||pacman.dirY){
+    const mx=pacman.dirX*pacman.speed*dt, my=pacman.dirY*pacman.speed*dt;
+    if(canMoveAt(pacman.x,pacman.y,mx,my)){
+      pacman.x+=mx; pacman.y+=my; pacman.moving=true;
+    }else{
+      // 滑行到墙边
+      if(pacman.dirX){
+        const s=Math.sign(pacman.dirX);
+        while(canMoveAt(pacman.x,pacman.y,s,0)) pacman.x+=s;
+      }
+      if(pacman.dirY){
+        const s=Math.sign(pacman.dirY);
+        while(canMoveAt(pacman.x,pacman.y,0,s)) pacman.y+=s;
+      }
+      pacman.dirX=0; pacman.dirY=0; // ★ 撞墙重置方向，下次可自由转向
+      pacman.moving=false;
+    }
+  }else{pacman.moving=false;}
+
+  pacman.gridX=Math.floor(pacman.x/TILE);
+  pacman.gridY=Math.floor(pacman.y/TILE);
+
+  // 嘴巴动画
+  if(pacman.moving){
+    pacman.mouthTimer+=dt*12;
+    pacman.mouthAngle=Math.abs(Math.sin(pacman.mouthTimer))*0.8;
+  }else{
+    pacman.mouthAngle*=0.85;
+    if(pacman.mouthAngle<0.01) pacman.mouthAngle=0;
+  }
+
+  eatDots();
+
+  // 幽灵
+  for(const g of ghosts){
+    updateGhostAI(g,dt);
+    if(!g.inHouse){
+      const sp=g.frightened?g.speed*0.6:(g.eaten?g.speed*2:g.speed);
+      const mx=g.dirX*sp*dt, my=g.dirY*sp*dt;
+      if(canMoveAt(g.x,g.y,mx,my,6)){
+        g.x+=mx; g.y+=my;
+      }else{
+        // 滑行到墙边 + 对齐 + 强制重新决策
+        if(g.dirX){const s=Math.sign(g.dirX);while(canMoveAt(g.x,g.y,s,0,6))g.x+=s;}
+        if(g.dirY){const s=Math.sign(g.dirY);while(canMoveAt(g.x,g.y,0,s,6))g.y+=s;}
+        const gcx=Math.floor(g.x/TILE)*TILE+TILE/2;
+        const gcy=Math.floor(g.y/TILE)*TILE+TILE/2;
+        if(Math.abs(g.x-gcx)<9)g.x=gcx;
+        if(Math.abs(g.y-gcy)<9)g.y=gcy;
+        g.lastGX=-1; g.lastGY=-1;  // 清除记录，强制重新决策
+        updateGhostAI(g,dt);
+      }
+    }
+    g.gridX=Math.floor(g.x/TILE); g.gridY=Math.floor(g.y/TILE);
+  }
+
+  checkCollision();
+
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.life-=dt;
+    if(p.life<=0) particles.splice(i,1);
+  }
+}
+
+// ============================================================
+//  渲染
+// ============================================================
+
+function pix(x,y,w,h,c){
+  ctx.fillStyle=c;
+  ctx.fillRect(Math.floor(x),Math.floor(y),Math.floor(w),Math.floor(h));
+}
+
+function render() {
+  ctx.fillStyle='#000';
+  ctx.fillRect(0,0,IW,IH);
+
+  // 迷宫
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const x=c*TILE, y=r*TILE;
+      if(maze[r][c]===1){
+        pix(x,y,TILE,TILE,'#1a1a8a');
+        pix(x,y,TILE,2,'#3a3acf');
+        pix(x,y,2,TILE,'#3a3acf');
+        pix(x,y+TILE-2,TILE,2,'#0a0a40');
+        pix(x+TILE-2,y,2,TILE,'#0a0a40');
+        if((r+c)%3===0) pix(x+4,y+4,3,3,'#2525b5');
+        if((r+c)%5===0) pix(x+10,y+8,2,2,'#2a2ac0');
+      }else if(maze[r][c]===0){
+        const cx=x+TILE/2, cy=y+TILE/2;
+        pix(cx-1,cy-1,3,3,'#FFE4B5');
+        ctx.fillStyle='rgba(255,228,181,0.25)';
+        ctx.fillRect(cx-2,cy-2,5,5);
+      }else if(maze[r][c]===3){
+        const cx=x+TILE/2, cy=y+TILE/2;
+        const pulse=Math.sin(Date.now()/300)*1.5;
+        const sz=4+pulse;
+        pix(cx-sz/2,cy-sz/2,sz,sz,'#FFF');
+        ctx.fillStyle='rgba(255,255,255,0.2)';
+        ctx.fillRect(cx-sz,cy-sz,sz*2,sz*2);
+      }
+    }
+  }
+
+  // 粒子
+  for(const p of particles){
+    ctx.globalAlpha=p.life/p.maxLife;
+    ctx.fillStyle=p.color;
+    ctx.fillRect(Math.floor(p.x-p.size/2),Math.floor(p.y-p.size/2),Math.floor(p.size),Math.floor(p.size));
+  }
+  ctx.globalAlpha=1;
+
+  // 大力丸进度条
+  if(powerMode){
+    const rem=powerTimer/POWER_TIME;
+    const bw=80, bh=6, bx=(IW-bw)/2, by=IH-12;
+    pix(bx,by,bw,bh,'#333');
+    pix(bx,by,bw*rem,bh,rem>0.3?'#0FF':'#F44');
+    ctx.fillStyle='#FFF'; ctx.font='6px "Press Start 2P"';
+    ctx.fillText('POWER',bx,by-2);
+  }
+
+  // 幽灵
+  for(const g of ghosts){
+    if(g.inHouse) continue;
+    const sz=7;
+    const bc=g.eaten?'rgba(255,255,255,0.5)':(g.frightened?(Math.sin(Date.now()/150)>0?'#2121DE':'#FFF'):g.color);
+    ctx.fillStyle=bc;
+    ctx.beginPath();
+    ctx.arc(g.x,g.y-2,sz,Math.PI,0);
+    const ww=(sz*2)/3, botY=g.y+sz-2;
+    for(let i=0;i<3;i++){
+      const wx=g.x-sz+i*ww;
+      ctx.lineTo(wx,botY);
+      ctx.lineTo(wx+ww/2,botY-(i%2===0?3:0));
+      ctx.lineTo(wx+ww,botY);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,0.3)'; ctx.lineWidth=1; ctx.stroke();
+
+    if(!g.frightened&&!g.eaten){
+      const ey=g.y-2;
+      pix(g.x-3,ey-2,3,4,'#FFF'); pix(g.x+1,ey-2,3,4,'#FFF');
+      pix(g.x-2+g.dirX,ey-1+g.dirY,2,2,'#00F');
+      pix(g.x+2+g.dirX,ey-1+g.dirY,2,2,'#00F');
+    }else if(g.frightened){
+      pix(g.x-3,g.y-3,2,2,'#FFF'); pix(g.x+2,g.y-3,2,2,'#FFF');
+      for(let i=-2;i<=2;i++) pix(g.x+i,g.y+2+Math.abs(i)*0.5,1,1,'#FFF');
+    }
+  }
+
+  // 吃豆人
+  const {x,y,radius,dirX,dirY,mouthAngle}=pacman;
+  const glow=ctx.createRadialGradient(x,y,radius*0.5,x,y,radius*1.6);
+  glow.addColorStop(0,'rgba(255,255,0,0.4)'); glow.addColorStop(1,'rgba(255,255,0,0)');
+  ctx.fillStyle=glow;
+  ctx.beginPath(); ctx.arc(x,y,radius*1.6,0,Math.PI*2); ctx.fill();
+
+  let face=0;
+  if(dirX===1) face=0; else if(dirX===-1) face=Math.PI;
+  else if(dirY===-1) face=-Math.PI/2; else if(dirY===1) face=Math.PI/2;
+
+  const mh=mouthAngle*0.5;
+  ctx.fillStyle='#FFD700'; ctx.strokeStyle='#B8860B'; ctx.lineWidth=1.5;
+  ctx.beginPath();
+  ctx.arc(x,y,radius,face+mh,face+Math.PI*2-mh);
+  ctx.lineTo(x,y); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // 单眼 — 独眼吃豆人，眼睛朝向移动方向
+  const eox=Math.cos(face)*radius*0.35, eoy=Math.sin(face)*radius*0.35;
+  const es=Math.max(3,radius*0.5);
+  pix(x+eox-es/2,y+eoy-es/2,es,es,'#000');
+  pix(x+eox-es/5,y+eoy-es/4,es/2.5,es/2.5,'#FFF');
+
+  // 像素网格 (微妙)
+  ctx.fillStyle='rgba(0,0,0,0.03)';
+  for(let xx=0;xx<IW;xx+=2) for(let yy=0;yy<IH;yy+=2) if((xx+yy)%4===0) ctx.fillRect(xx,yy,1,1);
+}
+
+// ============================================================
+//  轮盘控制
+// ============================================================
+
+let wheelOn=false, wheelId=null;
+
+function wheelCenter(){
+  const r=wheelBase.getBoundingClientRect();
+  return {x:r.left+r.width/2,y:r.top+r.height/2,rad:r.width/2};
+}
+
+function updateWheel(cx,cy){
+  const {x:wx,y:wy,rad}=wheelCenter();
+  let dx=cx-wx, dy=cy-wy;
+  const dist=Math.sqrt(dx*dx+dy*dy);
+  const dead=rad*0.18;
+  if(dist<dead){
+    thumb.style.transform='translate(-50%,-50%)';
+    pacman.nextDirX=0; pacman.nextDirY=0;
+    pacman.dirX=0; pacman.dirY=0; pacman.moving=false;
+    return;
+  }
+  const maxD=rad*0.72;
+  const cd=Math.min(dist,maxD);
+  const nx=(dx/dist)*cd, ny=(dy/dist)*cd;
+  thumb.style.transform=`translate(calc(-50% + ${nx}px), calc(-50% + ${ny}px))`;
+
+  const ax=Math.abs(dx), ay=Math.abs(dy);
+  if(ax>ay*1.3){ pacman.nextDirX=dx>0?1:-1; pacman.nextDirY=0; }
+  else if(ay>ax*1.3){ pacman.nextDirX=0; pacman.nextDirY=dy>0?1:-1; }
+  else{ pacman.nextDirX=dx>0?1:-1; pacman.nextDirY=0; }
+
+  if(!gameStarted&&(pacman.nextDirX||pacman.nextDirY)) gameStarted=true;
+}
+
+function resetWheel(){
+  wheelOn=false;
+  thumb.style.transform='translate(-50%,-50%)';
+  pacman.nextDirX=0; pacman.nextDirY=0;
+}
+
+wheelBase.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  const t=e.touches[0];
+  wheelOn=true; wheelId=t.identifier;
+  updateWheel(t.clientX,t.clientY);
+},{passive:false});
+
+wheelBase.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  if(!wheelOn) return;
+  for(const t of e.changedTouches) if(t.identifier===wheelId) updateWheel(t.clientX,t.clientY);
+},{passive:false});
+
+wheelBase.addEventListener('touchend',e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches) if(t.identifier===wheelId) resetWheel();
+});
+wheelBase.addEventListener('touchcancel',resetWheel);
+
+// 鼠标 (调试)
+wheelBase.addEventListener('mousedown',e=>{e.preventDefault();wheelOn=true;updateWheel(e.clientX,e.clientY);});
+window.addEventListener('mousemove',e=>{if(wheelOn) updateWheel(e.clientX,e.clientY);});
+window.addEventListener('mouseup',()=>{if(wheelOn)resetWheel();});
+
+// 键盘
+const keys={};
+window.addEventListener('keydown',e=>{
+  keys[e.key]=true;
+  switch(e.key){
+    case'ArrowUp':case'w':case'W':pacman.nextDirX=0;pacman.nextDirY=-1;break;
+    case'ArrowDown':case's':case'S':pacman.nextDirX=0;pacman.nextDirY=1;break;
+    case'ArrowLeft':case'a':case'A':pacman.nextDirX=-1;pacman.nextDirY=0;break;
+    case'ArrowRight':case'd':case'D':pacman.nextDirX=1;pacman.nextDirY=0;break;
+  }
+  if(!gameStarted&&(pacman.nextDirX||pacman.nextDirY)) gameStarted=true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+});
+window.addEventListener('keyup',e=>{
+  keys[e.key]=false;
+  if(!keys['ArrowUp']&&!keys['ArrowDown']&&!keys['ArrowLeft']&&!keys['ArrowRight']&&
+     !keys['w']&&!keys['s']&&!keys['a']&&!keys['d']){
+    pacman.nextDirX=0; pacman.nextDirY=0;
+  }
+});
+
+restartBtn.addEventListener('click',e=>{e.preventDefault();resetGame();});
+
+// ---------- 画布尺寸 ----------
+function resize(){
+  const mw=Math.min(window.innerWidth-20,400);
+  canvas.style.width=mw+'px'; canvas.style.height=mw+'px';
+  canvas.width=IW; canvas.height=IH;
+}
+window.addEventListener('resize',resize);
+window.addEventListener('orientationchange',()=>setTimeout(resize,200));
+
+// ---------- 主循环 ----------
+function loop(ts){
+  if(!lastTime) lastTime=ts;
+  let dt=(ts-lastTime)/1000;
+  lastTime=ts;
+  if(dt>0.2) dt=0.2;
+  if(gameStarted&&!gameOver) update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ---------- 启动 ----------
+resize();
+initMaze();
+resetGame();
+lastTime=performance.now();
+requestAnimationFrame(loop);
+console.log('🟡 像素吃豆人 已就绪!');
+console.log('   📱 拖动下方轮盘 | ⌨️ 方向键控制');
+</script>
+</body>
+</html>
